@@ -1,0 +1,12 @@
+﻿{
+  "name": "tencent-docs-index",
+  "version": "0.1.0",
+  "description": "Index + dispatcher for the Tencent Docs remote MCP: 3 tools instead of 251 schemas.",
+  "type": "module",
+  "main": "index.mjs",
+  "scripts": { "start": "node index.mjs" },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.30.0"
+  },
+  "license": "MIT"
+}

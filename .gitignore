@@ -1,0 +1,7 @@
+node_modules/
+.cache/
+__pycache__/
+*.pyc
+.env
+*.log
+tools.json
