@@ -171,17 +171,21 @@ GC 期间触发换页会比现在更惨。
 - 社区还整理了「载入历史」四条根因与补丁集（含 `waitForSocket` 无超时兜底、
   `hasIntrinsicConstructor` 在 Gecko/WebKit 恒假等），以及会话裁剪类工具
 
-## 还没定案的（下一步）
+## 最终定案（2026-12-06 22:46）
 
-卡住时 CPU 稳定在「一分钟 60 秒」、内存停在 3.0GB 不动——**具体是 GC 抖动还是某个热循环，
-还没有证据**。要定案得在卡住时抓一份 CPU profile：
+后面的调查抓到了 CPU profile，结论是：**主线程被一个「事件自激循环」占满**，
+不是 GC、不是内存、也不是会话太大。
 
-1. 启动时加 `--inspect=127.0.0.1:9229`（或 `--cpu-prof`）
-2. 卡住时连上去 `Profiler.start / stop`，看热点函数
-3. 或者用 `--cpu-prof` 让 Node 在退出时落一份 `.cpuprofile`
+```
+tools/change → sync() → release()/restrict() → 同步 emit tools/change → sync() → …
+```
 
-在这之前，本文的结论只覆盖到「主线程被占满 + 客户端无限等待」这一层；
-再往下的循环是谁，属于待证。
+每轮都会全量枚举工具 schema 并做一次无损 JSON 校验，所以 CPU 恒定满一个核、RSS 却不涨。
+完整根因、指纹和改法见 [07-event-self-excitation.md](07-event-self-excitation.md)，
+问答版事故报告见 [zhaowen-dsh/docs](https://github.com/zhuobichen/zhaowen-dsh/blob/main/docs/%E4%BA%8B%E6%95%85%E6%8A%A5%E5%91%8A-QA-%E4%BC%9A%E8%AF%9D%E6%89%93%E5%BC%80%E5%8D%A1%E6%AD%BB-2026-12-06.md)。
+
+本文前面 §1–§9 的内容仍然成立（冷加载确实全量物化、大会话确实是放大器），
+但它们只解释"为什么慢"，不解释"为什么会永远卡住"。
 
 ## 附：本机体检/观测脚本
 
