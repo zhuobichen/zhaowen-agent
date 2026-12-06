@@ -2,7 +2,7 @@
 
 > 2026-12-06 的事故收口记录。前面那篇 [06-session-load-hang.md](06-session-load-hang.md) 记的是
 > "现象 + 排除法"，这篇记的是**最后定案的根因**和**以后怎么不再犯**。
-> 完整问答版报告在 [zhaowen-dsh/docs/事故报告-QA-会话打开卡死-2026-12-06.md](https://github.com/zhuobichen/zhaowen-dsh/blob/main/docs/%E4%BA%8B%E6%95%85%E6%8A%A5%E5%91%8A-QA-%E4%BC%9A%E8%AF%9D%E6%89%93%E5%BC%80%E5%8D%A1%E6%AD%BB-2026-12-06.md)。
+> 完整问答版报告在 [zhaowen-dsh/docs/事故报告-QA-会话打开卡死-2026-12-06.md](https://github.com/zhuobichen/zhaowen-dsh/blob/main/docs/incidents/2026-12-06-%E4%BC%9A%E8%AF%9D%E6%89%93%E5%BC%80%E5%8D%A1%E6%AD%BB-%E9%97%AE%E7%AD%94.md)。
 
 ## 一句话
 
