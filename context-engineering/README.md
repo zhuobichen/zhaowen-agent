@@ -32,6 +32,7 @@
 | [04-hot-vs-cold-reload.md](04-hot-vs-cold-reload.md) | 改完到底要不要重启：热重载与冷重启的分界线（有代码依据和实测日志） |
 | [05-mcp-on-demand.md](05-mcp-on-demand.md) | 把「默认不进上下文、需要时才注进来」做成门禁：规则/人工/模型自助三种放行，含三个实测坑 |
 | [06-session-load-hang.md](06-session-load-hang.md) | 打开会话卡在「载入历史」：一份卡死现场的实测曲线、为什么最近才变严重（工具 76→168）、以及瘦身日志时那个会毁掉会话的坑 |
+| [07-event-self-excitation.md](07-event-self-excitation.md) | **插件里的事件自激**：`sync()` ↔ `tools/change` 死循环的现场形状、稳态指纹、幂等+自触发抑制的改法、审查清单 |
 | [tools/](tools/) | `ctx_audit.py`（算占比）、`gate_sim.py`（算能力集放行多少工具、多少 token） |
 
 ## 我最后采用的组合
