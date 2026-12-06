@@ -182,7 +182,7 @@ tools/change → sync() → release()/restrict() → 同步 emit tools/change �
 
 每轮都会全量枚举工具 schema 并做一次无损 JSON 校验，所以 CPU 恒定满一个核、RSS 却不涨。
 完整根因、指纹和改法见 [07-event-self-excitation.md](07-event-self-excitation.md)，
-问答版事故报告见 [zhaowen-dsh/docs](https://github.com/zhuobichen/zhaowen-dsh/blob/main/docs/%E4%BA%8B%E6%95%85%E6%8A%A5%E5%91%8A-QA-%E4%BC%9A%E8%AF%9D%E6%89%93%E5%BC%80%E5%8D%A1%E6%AD%BB-2026-12-06.md)。
+问答版事故报告见 [zhaowen-dsh/docs](https://github.com/zhuobichen/zhaowen-dsh/blob/main/docs/incidents/2026-12-06-%E4%BC%9A%E8%AF%9D%E6%89%93%E5%BC%80%E5%8D%A1%E6%AD%BB-%E9%97%AE%E7%AD%94.md)。
 
 本文前面 §1–§9 的内容仍然成立（冷加载确实全量物化、大会话确实是放大器），
 但它们只解释"为什么慢"，不解释"为什么会永远卡住"。
