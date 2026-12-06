@@ -23,10 +23,16 @@
 
 ## 设计：默认 deny，三种放行方式
 
+`special` 里写的东西有两种形态，判定走同一个函数：
+
+- **MCP server 名**（`pinky`）→ 匹配 `mcp__pinky__*`；
+- **原生工具前缀**（`blender` / `team_task`）→ 匹配 `blender_*` / `team_task_*`；
+- **精确工具名**（`subagent_fork`）→ 只匹配它自己。
+
 | 谁 | 怎么放 | 要不要审批 |
 |---|---|---|
 | 规则 | 会话标题命中 `config.rules` | 不要（规则是人写的，等于人预先审过映射） |
-| 人 | `/gate mcp on <server>` | 不要（人就是审批者） |
+| 人 | `/gate mcp on <name>` | 不要（人就是审批者） |
 | 模型 | `mcp_enable({server})` | 默认**不要**（自助）；`approval: true` 时才走 `ctx.approval.request` |
 
 外加：`maxEnabled: 2`（单会话最多同时 2 个）、`mcp_disable` 收回、
@@ -35,26 +41,63 @@
 ```yaml
 - id: plugin-gate
   config:
-    special: [pinky, aram-mayhem, mathmodeling]
+    special: [pinky, aram-mayhem, mathmodeling, blender, team_task, ig5, subagent_fork, weflow]
     rules:
       - { title: [手机管理, 设备管理], enable: [pinky] }
       - { title: [数学建模, 数模], enable: [mathmodeling] }
       - { title: [海斗, 大乱斗], enable: [aram-mayhem] }
+      - { title: [建模, Blender], enable: [blender] }
+      - { title: [weflow, 微信, 公众号], enable: [weflow] }
     approval: false
     maxEnabled: 2
 ```
 
+### 「不注入」必须配一条找回路径
+
+只把工具从目录里拿掉，模型就真的看不见它了——所以门禁同时常驻三个元工具（约 300 token）：
+
+```
+mcp_list    → 列出所有按需能力：工具数 / 估算 token / 本会话是否已注入
+mcp_enable  → 注入到本会话（下一轮生效）
+mcp_disable → 收回
+```
+
+再加一段常驻提示（约 60 token，`hint: true` 可关）：
+
+> 有些能力是「按需注入」的：它们默认不在工具目录里，但**不代表不存在**。需要时先调 `mcp_list` ……
+> 看到 `unknown tool` 时，先 `mcp_list` 确认它是不是某个按需能力里的工具，而不是换一个近似的工具硬做。
+
+**为什么只能靠提示**：模型调一个不存在的工具时，DSH 核心在 `createExecution()` 里就抛
+`ToolNotFoundError`，`tools/pre-execute` 在那之后才跑——插件拦不到那个点，没法把
+`unknown tool` 改写成「它存在，用 mcp_enable」。所以「缺工具就自动提示」在插件层做不到，
+只能靠常驻提示 + 一个永远可见的索引工具把找回率提上去。
+
 ## 实测
 
-| | 改前 | 改后 |
-|---|---:|---:|
-| 本会话工具数 | 248 | **167** |
-| 工具 JSON | 214,413 字符 | **147,949 字符** |
-| 三个特殊 server 的工具 | 19 / 44 / 21 | **0 / 0 / 0** |
-| weflow（不纳入） | 36 | 36 |
+| | 改前 | 第一版 | 现在 |
+|---|---:|---:|---:|
+| 本会话工具数 | 248 | 167 | **103** |
+| 工具 JSON 字符 | 214,413 | 147,949 | **~90,000** |
 
-每轮省 ≈66,464 字符 ≈ **2 万 token**。端到端也跑通了：
-`mcp_enable mathmodeling` → 下一轮目录里真的多 21 个工具 → `mcp_disable` → 回到 167，台账清空。
+分步减的：腾讯文档 251 个工具先撤（−251）、MCP 三个 server 按需（−84）、
+blender/team_task（−19）、ig5/subagent_fork（−9）、weflow（−36）。
+
+往返也验证过多次：`mcp_enable` → 下一轮目录里真的多出对应工具 → `mcp_disable` → 回到基线，台账清空。
+
+## 怎么挑「哪些该按需」
+
+不是拍脑袋，是数出来的：把当前目录和近 30 天 `tool/call` 交叉，分三档
+（`tool_usage.py` / `tool_cost_buckets.py`）：
+
+| 档 | 工具数 | 每轮 token |
+|---|---:|---:|
+| 0 次调用 | 52 | 12,706 |
+| 1–50 次 | 71 | 18,007 |
+| >50 次 | 25 | 8,450 |
+
+一个反直觉的结论：**0 次的那 52 个不是都该删**——`tdocs_schema`/`tdocs_call` 是两步调用的第二步，
+`qqmail_get_message` 是另一个会话在读邮件，`list_mcp_resources` 是结构件。所以「圈掉」之前要按用途过一遍，
+不能只看计数。
 
 ## 三个坑（都是实测踩出来的）
 
@@ -65,8 +108,9 @@
 2. **`defineTool` 必须有 `output.schema` + `output.render`**。少一个，fiber 直接 `failed`，
    而失败发生在 apply 阶段时会把整棵 include 树带崩（技能目录清空、`plugin_manager` 消失）。
    所以这类插件要**按 bundle 冷启动加载**，不要热插 profile patch。
-3. **改完先跑冒烟测试**：`node test/mcp-gate.test.mjs`（19 项，假 ctx，含
-   「off 模式不发 allow」这条回归断言）+ 原有 `node test/gate.test.mjs`（真 cordis 的端到端）。
+3. **改完先跑冒烟测试**：`node test/mcp-gate.test.mjs`（30 项，假 ctx，含
+   「off 模式不发 allow」「原生前缀/精确名都能独立注入」「提示已注册」这些回归断言）
+   + 原有 `node test/gate.test.mjs`（真 cordis 的端到端）。
 
 ## 和「预设」「索引」的分工
 
