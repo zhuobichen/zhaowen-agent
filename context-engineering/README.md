@@ -39,6 +39,10 @@
 > 按上表改完之后实测：工具目录 346 → 98 个，整段 prompt **146,236 → 32,419**（占窗口 3.2%）。
 > 做到这一步的方法是 [03](03-three-levers.md) 的 C 方案（索引 + 分派器），
 > 落地在 [zhaowen-dsh/packages/dsh-tencent-docs-index](https://github.com/zhuobichen/zhaowen-dsh/tree/main/packages/dsh-tencent-docs-index)。
+>
+> 之后又把 Zotero MCP 修通（见 [08](08-local-desktop-mcp-reconnect.md)），它的 29 个工具
+> 把目录顶回 **127 个 / 41,690 token（4.2% 窗口）**——**省下来的空间立刻被新能力吃掉，
+> 这是正常的**：优化的目的不是让数字小，是让「想装的能力」装得下。
 
 ## 文档
 
@@ -51,6 +55,7 @@
 | [05-mcp-on-demand.md](05-mcp-on-demand.md) | 把「默认不进上下文、需要时才注进来」做成门禁：规则/人工/模型自助三种放行，含三个实测坑 |
 | [06-session-load-hang.md](06-session-load-hang.md) | 打开会话卡在「载入历史」：一份卡死现场的实测曲线、为什么最近才变严重（工具 76→168）、以及瘦身日志时那个会毁掉会话的坑 |
 | [07-event-self-excitation.md](07-event-self-excitation.md) | **插件里的事件自激**：`sync()` ↔ `tools/change` 死循环的现场形状、稳态指纹、幂等+自触发抑制的改法、审查清单 |
+| [08-local-desktop-mcp-reconnect.md](08-local-desktop-mcp-reconnect.md) | **桌面端 MCP 的有限重试预算 = 启动顺序依赖**：Zotero「有时候识别不到」的定案（8 分钟放弃、90 小时后服务端好着也没用）、HTTP 型与 stdio 型的分型排查 |
 | [tools/](tools/) | `ctx_audit.py`（算占比）、`gate_sim.py`（算能力集放行多少工具、多少 token） |
 
 ## 我最后采用的组合
