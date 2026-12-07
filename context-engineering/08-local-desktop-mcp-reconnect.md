@@ -70,14 +70,26 @@ reconnect:
 DSH **自己 spawn** 的 stdio MCP（`command: node xxx`），连不上通常不是「对方没开」，
 而是「命令/路径根本不存在」——这种无限重试只是刷日志，正解是修路径或 `disabled: true`。
 
-同一次排查里就撞见两个：
+同一次排查里撞见两个，结论不同：
 
-```
-weflow          command: D:\Node_js\node.exe              → 该路径不存在
-craft-anything  command: ...\craft-anything-cli.exe        → 该路径不存在
+```yaml
+# weflow：路径全是另一台机器的 → 改成本机路径后恢复（35 个工具）
+weflow          command: D:\Node_js\node.exe             → 不存在
+                args:    D:\github_project\...\weflow-cli\... → 不存在
+                # 本机实际：C:\Program Files\nodejs\node.exe + E:\CodeProject\weflow-cli
+
+# craft-anything：二进制本机根本没装 → 保持 disabled，不需要「修」
+craft-anything  command: ...\craft-anything-cli.exe      → 不存在
+                disabled: true                            → 已经是 true，是对的
 ```
 
-两者都是**从另一台机器拷过来的路径**，于是永远起不来。
+教训有两条：
+
+1. **`disabled: true` 的条目不算故障**。先看清楚是「想开但开不了」还是「本来就关着」，
+   别把后者也记成一笔事故（我第一版就写错了）。
+2. **路径型故障修好之后，照样要配无限重连**。weflow 读的是本机微信库，
+   微信没开或库被锁的时候照样连不上——它属于「随时会回来」那一类，
+   和 zotero 是同一个性质。**判断依据不是 transport 类型，是「对面那个东西会不会关掉」。**
 
 ## 排查清单
 
@@ -87,4 +99,6 @@ craft-anything  command: ...\craft-anything-cli.exe        → 该路径不存�
 3. 拿一个裸客户端去 `tools/list`，能列出工具就证明「服务端无罪，是客户端放弃了」。
 4. stdio 型报 disconnected → 先 `Test-Path` 那个 command，多半是路径问题。
 5. 改完 `maxAttempts` 后触发热重载，看工具数有没有涨；涨了才算真连上。
-   （本例：98 → 127 个工具，+29 个 `mcp__zotero__*`）
+   （本例：98 → 127（+zotero）→ 162（+weflow））
+6. **改 bundle 里的 `cordis.patch.yml` 不会自动重载**，要动一下
+   `profiles/<p>/cordis.patch.yml`（哪怕只加一行注释）来触发重新合成。

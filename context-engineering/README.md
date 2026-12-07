@@ -40,9 +40,11 @@
 > 做到这一步的方法是 [03](03-three-levers.md) 的 C 方案（索引 + 分派器），
 > 落地在 [zhaowen-dsh/packages/dsh-tencent-docs-index](https://github.com/zhuobichen/zhaowen-dsh/tree/main/packages/dsh-tencent-docs-index)。
 >
-> 之后又把 Zotero MCP 修通（见 [08](08-local-desktop-mcp-reconnect.md)），它的 29 个工具
-> 把目录顶回 **127 个 / 41,690 token（4.2% 窗口）**——**省下来的空间立刻被新能力吃掉，
-> 这是正常的**：优化的目的不是让数字小，是让「想装的能力」装得下。
+> 之后又把两个「配着但连不上」的 MCP 修通（见 [08](08-local-desktop-mcp-reconnect.md)）：
+> Zotero 的 29 个工具、weflow 的 35 个工具。工具目录顶回 **162 个 / 47,327 token（4.7% 窗口）**。
+>
+> **省下来的空间立刻被新能力吃掉，这是正常的**：优化的目的不是让数字小，
+> 是让「本来该有的能力」装得下——那两个 MCP 之前是**坏着**的，不是省出来的。
 
 ## 文档
 
