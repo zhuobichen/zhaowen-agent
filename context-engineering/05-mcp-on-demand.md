@@ -99,7 +99,7 @@ blender/team_task（−19）、ig5/subagent_fork（−9）、weflow（−36）�
 `qqmail_get_message` 是另一个会话在读邮件，`list_mcp_resources` 是结构件。所以「圈掉」之前要按用途过一遍，
 不能只看计数。
 
-## 三个坑（都是实测踩出来的）
+## 四个坑（都是实测踩出来的）
 
 1. **`restrict({allow})` 不能拿来做「只去掉几个」**。`allow` 是白名单，一旦用
    `schemas()` 全量枚举，preset 那层挂的 `pwsh / read / write / plugin_manager` 不在
@@ -108,9 +108,18 @@ blender/team_task（−19）、ig5/subagent_fork（−9）、weflow（−36）�
 2. **`defineTool` 必须有 `output.schema` + `output.render`**。少一个，fiber 直接 `failed`，
    而失败发生在 apply 阶段时会把整棵 include 树带崩（技能目录清空、`plugin_manager` 消失）。
    所以这类插件要**按 bundle 冷启动加载**，不要热插 profile patch。
-3. **改完先跑冒烟测试**：`node test/mcp-gate.test.mjs`（30 项，假 ctx，含
-   「off 模式不发 allow」「原生前缀/精确名都能独立注入」「提示已注册」这些回归断言）
-   + 原有 `node test/gate.test.mjs`（真 cordis 的端到端）。
+3. **改完先跑冒烟测试**：`node test/mcp-gate.test.mjs`（35 项，假 ctx，含
+   「off 模式不发 allow」「原生前缀/精确名都能独立注入」「提示已注册」「晚注册工具补算」
+   这些回归断言）+ 原有 `node test/gate.test.mjs`（真 cordis 的端到端）。
+4. **「工具晚注册」会让整套门禁静默失效**（2026-12-07 补）。这是最难发现的一个：
+   `tools/change` 的补算如果只遍历「已经带上限制的 agent」，就会漏掉一类 agent——
+   MCP client 是**异步**注册工具的，往往晚于 `agent/created`。那一刻目录里还没有
+   这些工具，`sync()` 判 `blocked.size === 0` 直接 `release`，agent 就不在
+   `applied` 里了；等 251 个工具真注册上来时，没人重算，**整批漏进目录**。
+   实测：配好 `special: [tencent-docs]` 之后，会话工具数 **162 → 413**，一个没拦住。
+   修法：补算时取「agents 服务全量」与「applied」的并集（`sync` 有签名判等，幂等）。
+   回归用例要专门模拟「先 agent/created、后注册工具」，并且**做变异验证**
+   （退回旧实现时它有 3 条断言失败，说明测的是真东西）。
 
 ## 和「预设」「索引」的分工
 
