@@ -78,3 +78,48 @@ python tools/gate_sim.py <cordis.patch.yml> tools.json --profile docs-read
    12,142 tok   19 tools   41,790 chars  mcp:pinky
     6,552 tok   44 tools   16,027 chars  mcp:aram-mayhem
 ```
+
+## 脚本自身的两个坑（2026-12-07 实测，已修）
+
+`ctx_audit.py` 原来会在两种正常会话上直接崩，报错都指向 `usage`：
+
+1. **`usage` 全 0 的占位消息**。DSH 会先发一条 `assistant/message`，其 `usage` 是
+   `{inputTokens: 0, outputTokens: 0, totalTokens: 0}`，真正的首个请求在**第二**条。
+   原代码见 `usage is None` 就收，于是 `prompt = 0`，接着
+   `TypeError: unsupported format string passed to NoneType.__format__`。
+   修法：只收 `inputTokens` 或 `cacheReadTokens` > 0 的那条。
+2. **`cacheReadTokens` 字段缺失**。首请求（没有缓存命中时）这个键**根本不存在**，
+   不是 0。`usage.get('cacheReadTokens')` 返回 `None`，`:,.0f` 格式化照样崩。
+   修法：`(usage.get('cacheReadTokens') or 0)`。
+
+顺带一条读法：脚本报的「实测首个 prompt」是**初始**那一代 header 的量。
+改了工具目录之后，会话里会多出一条 `reason=change` 的 header——想量「现在多大」，
+要按最后一条 header 重算，别拿脚本的首行当现状。
+
+## 只想看「工具目录从多大变成多大」
+
+`ctx_audit.py` 只打首尾两代，且首行永远是初始值。要看逐代的变迁，单独数 header：
+
+```python
+import json, zstandard
+d = zstandard.ZstdDecompressor()
+with open(p, 'rb') as f, d.stream_reader(f) as r:
+    evs = [json.loads(l) for l in r.read().decode('utf-8', 'replace').splitlines() if l.strip()]
+
+for e in (x for x in evs if x.get('type') == 'request/header'):
+    tools = e['data']['header'].get('tools') or []
+    raw = json.dumps(tools, ensure_ascii=False)
+    print(e['data'].get('reason'), len(tools), 'tools', len(raw), 'chars')
+```
+
+实测输出（本次改动前后，同一个会话）：
+
+```
+initial  346 tools  392,812 chars
+change   346 tools  392,812 chars   ← 只是换了模型，目录没动
+change    98 tools   76,226 chars   ← patch 热生效，原 251 个工具已撤
+```
+
+**同一条会话里 `initial` 和后来某条 `change` 的字符数完全一样，说明那次改动没生效**——
+这比「看工具名对不对」快得多，适合改完立刻确认。
+

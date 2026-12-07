@@ -111,8 +111,10 @@ def analyze(path: str, dump: str | None) -> None:
                 header = o["data"]["header"]
             header_last = o["data"]["header"]
         elif t == "assistant/message":
-            if usage is None:
-                usage = o["data"].get("usage") or {}
+            u = o["data"].get("usage") or {}
+            # 跳过占位 usage（全 0）：DSH 会先发一条空 usage 的 assistant/message
+            if usage is None and (u.get("inputTokens") or u.get("cacheReadTokens") or 0) > 0:
+                usage = u
             first_request_open = False
         elif not first_request_open:
             continue
@@ -141,7 +143,7 @@ def analyze(path: str, dump: str | None) -> None:
 
     print(f"会话：{os.path.basename(os.path.dirname(path))}")
     print(f"实测首个 prompt：{prompt:,} tokens"
-          f"（input={usage.get('inputTokens'):,} + cacheRead={usage.get('cacheReadTokens'):,}）")
+          f"（input={usage.get('inputTokens') or 0:,} + cacheRead={usage.get('cacheReadTokens') or 0:,}）")
     print(f"校准 scale = {scale:.3f}\n")
 
     print("=== 消息侧 ===")
