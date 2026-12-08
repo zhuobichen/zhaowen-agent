@@ -63,7 +63,7 @@
 | [07-event-self-excitation.md](07-event-self-excitation.md) | **插件里的事件自激**：`sync()` ↔ `tools/change` 死循环的现场形状、稳态指纹、幂等+自触发抑制的改法、审查清单 |
 | [08-local-media-paths.md](08-local-media-paths.md) | **会话里贴本地图片/文件**：相对路径按会话 cwd 解析（不是 shell cwd）、工作区内用相对 / 工作区外用绝对、404 与 403 的区分、`relpath` 校验 |
 | [09-local-desktop-mcp-reconnect.md](09-local-desktop-mcp-reconnect.md) | **桌面端 MCP 的有限重试预算 = 启动顺序依赖**：Zotero「有时候识别不到」的定案（8 分钟放弃、90 小时后服务端好着也没用）、HTTP 型与 stdio 型的分型排查 |
-| [tools/](tools/) | `ctx_audit.py`（算占比）、`gate_sim.py`（算能力集放行多少工具、多少 token） |
+| [tools/](tools/) | `ctx_audit.py`（算占比）、`gate_sim.py`（算能力集放行多少工具、多少 token）、`tool_usage.py`（数真实调用次数，挑该按需的） |
 
 ## 我最后采用的组合
 

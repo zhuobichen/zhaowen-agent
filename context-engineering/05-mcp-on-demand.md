@@ -122,8 +122,16 @@ blender/team_task（−19）、ig5/subagent_fork（−9）、weflow（−36）�
 
 ## 怎么挑「哪些该按需」
 
-不是拍脑袋，是数出来的：把当前目录和近 30 天 `tool/call` 交叉，分三档
-（`tool_usage.py` / `tool_cost_buckets.py`）：
+不是拍脑袋，是数出来的：把当前目录和近 N 天 `tool/call` 交叉，分三档。
+脚本在 [`tools/tool_usage.py`](tools/tool_usage.py)（2026-12-08 补上——之前这篇引用了它，
+但仓库里其实没有，等于方法不可复现）：
+
+```bash
+python tools/ctx_audit.py <某个会话> --dump-tools tools.json   # 先拿到当前目录
+python tools/tool_usage.py tools.json --days 30                 # 再数调用
+```
+
+历史某次的结果（目录 248 个）：
 
 | 档 | 工具数 | 每轮 token |
 |---|---:|---:|
@@ -132,8 +140,19 @@ blender/team_task（−19）、ig5/subagent_fork（−9）、weflow（−36）�
 | >50 次 | 25 | 8,450 |
 
 一个反直觉的结论：**0 次的那 52 个不是都该删**——`tdocs_schema`/`tdocs_call` 是两步调用的第二步，
-`qqmail_get_message` 是另一个会话在读邮件，`list_mcp_resources` 是结构件。所以「圈掉」之前要按用途过一遍，
+`qqmail_get_message` 是另一个会话在读邮件、`list_mcp_resources` 是结构件。所以「圈掉」之前要按用途过一遍，
 不能只看计数。
+
+### 反过来也要当心：低调用量 ≠ 该按需
+
+`tool_usage.py` 数的是**窗口内的调用次数**，而窗口里某些服务可能正好是坏的：
+
+- `weflow` 在 30 个会话里只有 **1 次**调用——因为它那 30 个会话里大部分时间
+  `command` 路径是错的、压根没连上（见 [09](09-local-desktop-mcp-reconnect.md)）；
+- 同理，今天刚挂上的 `tencent-docs-doc` 在这个窗口里是 **0 次**，纯属「还没被用」。
+
+**拿一个刚修好或刚上线的服务的历史低调用量当「该按需」的证据，是错的。**
+数调用之前先确认它在这段窗口里是**可用的**。
 
 ## 四个坑（都是实测踩出来的）
 
@@ -144,9 +163,9 @@ blender/team_task（−19）、ig5/subagent_fork（−9）、weflow（−36）�
 2. **`defineTool` 必须有 `output.schema` + `output.render`**。少一个，fiber 直接 `failed`，
    而失败发生在 apply 阶段时会把整棵 include 树带崩（技能目录清空、`plugin_manager` 消失）。
    所以这类插件要**按 bundle 冷启动加载**，不要热插 profile patch。
-3. **改完先跑冒烟测试**：`node test/mcp-gate.test.mjs`（35 项，假 ctx，含
+3. **改完先跑冒烟测试**：`node test/mcp-gate.test.mjs`（44 项，假 ctx，含
    「off 模式不发 allow」「原生前缀/精确名都能独立注入」「提示已注册」「晚注册工具补算」
-   这些回归断言）+ 原有 `node test/gate.test.mjs`（真 cordis 的端到端）。
+   「cwd 规则」「中文 token 估算」这些回归断言）+ 原有 `node test/gate.test.mjs`（真 cordis 的端到端）。
 4. **「工具晚注册」会让整套门禁静默失效**（2026-12-07 补）。这是最难发现的一个：
    `tools/change` 的补算如果只遍历「已经带上限制的 agent」，就会漏掉一类 agent——
    MCP client 是**异步**注册工具的，往往晚于 `agent/created`。那一刻目录里还没有

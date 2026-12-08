@@ -3,8 +3,10 @@
 
 用法：
     python ctx_audit.py <session.v4.jsonl.zstd | 会话目录 | sessions 根目录>
-    python ctx_audit.py <...> --dump-tools tools.json     # 供 gate_sim.py 用
-    python ctx_audit.py <...> --all                        # sessions 根目录下所有会话汇总
+    python ctx_audit.py <...> --dump-tools tools.json     # 供 gate_sim / tool_usage 用
+
+（早期这里还写过 `--all`「汇总目录下所有会话」，但**那个参数从来没实现**——
+2026-12-08 把这条假承诺删掉了。跨会话统计请用 tool_usage.py。）
 
 它读两样东西：
     request/header      → 当次请求完整的工具定义数组（name / description / parameters）
