@@ -1,4 +1,4 @@
-# 08 · 本地桌面端 MCP：有限重试预算 = 启动顺序依赖
+# 09 · 本地桌面端 MCP：有限重试预算 = 启动顺序依赖
 
 > 2026-12-07 排查「Zotero MCP 有时候识别不到」的定案记录。
 > 代码位置与具体行号在 zhaowen-dsh 的 `packages/dsh-zotero-mcp/cordis.patch.yml` 注释里，
