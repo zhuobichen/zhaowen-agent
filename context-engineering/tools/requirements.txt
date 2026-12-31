@@ -1,1 +1,3 @@
+# 逐帧读会话日志用的是 decompressobj() 的 .eof / .unused_data（0.22 起稳定）；
+# 不要依赖 stream_reader(read_across_frames=…) 的默认值——它在 0.23.0 / 0.26.0 之间变过。
 zstandard>=0.22,<1
