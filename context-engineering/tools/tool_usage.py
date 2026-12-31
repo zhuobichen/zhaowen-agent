@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import glob
+import io
 import json
 import os
 import sys
@@ -56,21 +57,22 @@ def est_tokens(obj: dict) -> float:
     return ((len(s) - c) * A + c * C) * SCALE
 
 
-def read_events(path: str) -> list[dict]:
-    d = zstandard.ZstdDecompressor()
-    with open(path, "rb") as f:
-        with d.stream_reader(f) as r:
-            text = r.read().decode("utf-8", "replace")
-    out = []
-    for line in text.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            out.append(json.loads(line))
-        except json.JSONDecodeError:
-            pass
-    return out
+def default_root():
+    home = os.getenv("DSH_HOME") or os.path.expanduser("~/.dsh")
+    return os.path.join(home, "sessions")
+
+
+def read_events(path: str):
+    # Stream all zstd frames. Do not hold a whole session in memory.
+    with open(path, "rb") as f, zstandard.ZstdDecompressor().stream_reader(f) as stream:
+        with io.TextIOWrapper(stream, encoding="utf-8", errors="replace") as lines:
+            for line in lines:
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(event, dict) and isinstance(event.get("data"), dict):
+                    yield event
 
 
 def source_of(name: str) -> str:
@@ -85,19 +87,23 @@ def collect_calls(paths: list[str], verbose: bool) -> tuple[Counter, int]:
     calls: Counter = Counter()
     scanned = 0
     for i, p in enumerate(paths, 1):
+        session_calls = Counter()
+        any_events = False
         try:
-            events = read_events(p)
-        except Exception as error:  # 坏文件不该让整轮统计失败
+            for event in read_events(p):
+                any_events = True
+                if event.get("type") == "tool/call":
+                    name = event["data"].get("name")
+                    if isinstance(name, str) and name:
+                        session_calls[name] += 1
+        except (OSError, zstandard.ZstdError) as error:
             if verbose:
                 print(f"  跳过 {os.path.basename(os.path.dirname(p))}：{error}", file=sys.stderr)
             continue
+        if not any_events:
+            continue
         scanned += 1
-        for e in events:
-            if e.get("type") != "tool/call":
-                continue
-            name = (e.get("data") or {}).get("name")
-            if isinstance(name, str) and name:
-                calls[name] += 1
+        calls.update(session_calls)
         if verbose and i % 20 == 0:
             print(f"  已扫 {i}/{len(paths)} 个会话…", file=sys.stderr)
     return calls, scanned
@@ -106,16 +112,23 @@ def collect_calls(paths: list[str], verbose: bool) -> tuple[Counter, int]:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("tools", help="ctx_audit.py --dump-tools 写出的工具目录 json")
-    ap.add_argument("--root", default=os.path.expandvars(r"$DSH_HOME/sessions" if os.name != "nt"
-                                                        else r"$USERPROFILE\.dsh\sessions"),
-                    help="sessions 根目录（默认 $DSH_HOME/sessions）")
+    ap.add_argument("--root", default=default_root(),
+                    help="会话根目录，默认 $DSH_HOME/sessions 或 ~/.dsh/sessions")
     ap.add_argument("--days", type=float, default=0, help="只看最近 N 天有更新的会话（0=全部）")
     ap.add_argument("--limit", type=int, default=0, help="最多扫多少个最新会话（0=全部）")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args()
 
     root = os.path.expandvars(args.root)
-    tools = json.load(open(args.tools, encoding="utf-8"))
+    with open(args.tools, encoding="utf-8") as stream:
+        tools = json.load(stream)
+    if not isinstance(tools, list) or any(
+            not isinstance(t, dict) or not isinstance(t.get("name"), str)
+            or not t["name"].strip() for t in tools):
+        sys.exit("工具目录必须是含非空 name 的对象列表")
+    names = {t["name"] for t in tools}
+    if len(names) != len(tools):
+        sys.exit("工具目录存在重复名称，无法可靠地统计调用")
     paths = sorted(glob.glob(os.path.join(root, "**", "session.v4.jsonl.zstd"), recursive=True),
                    key=os.path.getmtime, reverse=True)
     if args.days > 0:
@@ -129,6 +142,11 @@ def main() -> None:
     print(f"扫描 {len(paths)} 个会话（root={root}）…", file=sys.stderr)
     calls, scanned = collect_calls(paths, args.verbose)
 
+    if not scanned:
+        sys.exit("所有会话读取失败，不能推断工具未使用")
+    if scanned < len(paths):
+        print(f"注意：只成功读取 {scanned}/{len(paths)} 个会话，以下为部分统计", file=sys.stderr)
+
     # ── 按工具列表做三档 ──
     buckets = {"0 次": [], "1–50 次": [], ">50 次": []}
     total_calls = 0
@@ -138,7 +156,7 @@ def main() -> None:
         key = "0 次" if n == 0 else ("1–50 次" if n <= 50 else ">50 次")
         buckets[key].append((n, t))
 
-    print(f"\n扫过 {scanned} 个会话，累计 tool/call {total_calls:,} 次；"
+    print(f"\n扫过 {scanned} 个会话，累计 tool/call {sum(calls.values()):,} 次，其中目录内 {total_calls:,} 次；"
           f"当前工具目录 {len(tools)} 个\n")
 
     print("=== 按调用次数分档 ===")
@@ -170,9 +188,9 @@ def main() -> None:
         for _, t in zero:
             print(f"  {est_tokens(t):7,.0f} tok  {t['name']}")
 
-    unknown = [n for n in calls if n not in {t["name"] for t in tools}]
+    unknown = [n for n in calls if n not in names]
     if unknown:
-        print(f"\n（另有 {len(unknown)} 个工具本次被调用但不在当前目录里，已忽略；"
+        print(f"\n（另有 {len(unknown)} 个工具本次被调用但不在当前目录里，仅计入总数；"
               f"如 {', '.join(unknown[:3])}）")
 
 

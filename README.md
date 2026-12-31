@@ -31,3 +31,13 @@
 把它的 251 个工具收起、改成 3 个工具的索引 + 分派器之后，新会话落到约 7 万 token（6.7% 窗口）。
 
 细节与复现方法见 [`context-engineering/README.md`](context-engineering/README.md)。
+
+## 离线复测上下文工具
+
+使用 Python 3.11 的独立虚拟环境，在仓库根目录运行。测试会在临时目录生成压缩的合成日志，不需要本机聊天记录或服务凭据。
+
+```bash
+cd context-engineering/tools
+python -m pip install -r requirements.txt
+python -m unittest discover
+```

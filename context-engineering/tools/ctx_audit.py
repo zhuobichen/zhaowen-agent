@@ -24,6 +24,7 @@ import io
 import json
 import os
 import sys
+import tempfile
 from collections import defaultdict
 
 try:
@@ -55,7 +56,9 @@ def read_session(path: str) -> list[dict]:
         if not line:
             continue
         try:
-            out.append(json.loads(line))
+            event = json.loads(line)
+            if isinstance(event, dict) and isinstance(event.get("data"), dict):
+                out.append(event)
         except json.JSONDecodeError:
             pass
     return out
@@ -65,7 +68,8 @@ def text_of(content) -> str:
     if isinstance(content, str):
         return content
     if isinstance(content, list):
-        return "".join(b.get("text", "") if isinstance(b, dict) else str(b) for b in content)
+        return "".join(b["text"] for b in content
+                       if isinstance(b, dict) and isinstance(b.get("text"), str))
     return ""
 
 
@@ -99,6 +103,8 @@ def pick_file(target: str) -> str:
 
 
 def analyze(path: str, dump: str | None) -> None:
+    if dump and os.path.exists(dump) and os.path.samefile(path, dump):
+        sys.exit("导出目标不能与源日志相同")
     events = read_session(path)
 
     header = None           # 第一条（初始基线）
@@ -108,27 +114,39 @@ def analyze(path: str, dump: str | None) -> None:
     first_request_open = True   # 只收首个请求里的消息，之后的不算基线
     for o in events:
         t = o.get("type")
-        if t == "request/header":
+        if t == "request/header" and isinstance(o["data"].get("header"), dict):
             if header is None:
                 header = o["data"]["header"]
             header_last = o["data"]["header"]
         elif t == "assistant/message":
             u = o["data"].get("usage") or {}
+            if not isinstance(u, dict):
+                continue
             # 跳过占位 usage（全 0）：DSH 会先发一条空 usage 的 assistant/message
-            if usage is None and (u.get("inputTokens") or u.get("cacheReadTokens") or 0) > 0:
+            counts = [u.get(key, 0) for key in ("inputTokens", "cacheReadTokens")]
+            if not all(type(n) is int and n >= 0 for n in counts):
+                continue
+            if usage is None and sum(counts) > 0:
                 usage = u
-            first_request_open = False
+                first_request_open = False
         elif not first_request_open:
             continue
-        elif t == "system/message":
+        elif t == "system/message" and isinstance(o["data"].get("message"), dict):
             msgs.append(("system", text_of(o["data"]["message"].get("content"))))
         elif t == "user/message":
             msg = o["data"].get("message") or o["data"]
-            msgs.append(("user", text_of(msg.get("content"))))
+            if isinstance(msg, dict):
+                msgs.append(("user", text_of(msg.get("content"))))
 
     if header is None or usage is None:
         sys.exit("这个会话里没有 request/header 或 usage，无法拆解")
 
+    for item in (header, header_last):
+        catalog = item.get("tools", [])
+        if not isinstance(catalog, list) or any(
+                not isinstance(tool, dict) or not isinstance(tool.get("name"), str)
+                or not tool["name"].strip() for tool in catalog):
+            sys.exit("工具目录格式不正确，已停止统计")
     tools = header.get("tools") or []
     prompt = (usage.get("inputTokens") or 0) + (usage.get("cacheReadTokens") or 0)
 
@@ -178,8 +196,14 @@ def analyze(path: str, dump: str | None) -> None:
         print(f"\n（该会话有多次头：初始 {len(tools)} 个工具，当前 {n_last} 个）")
 
     if dump:
-        with open(dump, "w", encoding="utf-8") as f:
-            json.dump(header_last.get("tools") or [], f, ensure_ascii=False, indent=1)
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(dump)))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(header_last.get("tools") or [], f, ensure_ascii=False, indent=1)
+            os.replace(tmp, dump)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
         print(f"\n已写出当前工具目录：{dump}")
 
 
